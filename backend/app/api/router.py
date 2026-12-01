@@ -12,6 +12,7 @@ from app.api.v1.data_inventory import router as inventory_router
 from app.api.v1.deletion import router as deletion_router
 from app.api.v1.certificates import router as certificates_router
 from app.api.v1.transparency import router as transparency_router
+from app.api.v1.memory import router as memory_router
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -28,6 +29,9 @@ api_router.include_router(deletion_router, prefix="/deletion-requests", tags=["d
 # Phase 7: Certificates & Merkle Transparency Log (RC1)
 api_router.include_router(certificates_router, prefix="/certificates", tags=["certificates"])
 api_router.include_router(transparency_router, prefix="/transparency", tags=["transparency"])
+
+# Teach / ask / unlearn demo on the SISA models
+api_router.include_router(memory_router, prefix="/memory", tags=["memory"])
 
 # Phase 1: Auth
 # from app.api.v1.auth import router as auth_router

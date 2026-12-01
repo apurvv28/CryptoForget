@@ -34,6 +34,9 @@ frontend/.vite/
 data/checkpoints/
 data/transparency/
 data/transparency_bench/
+data/unlearn_demo/
+data/chat_memory/
+data/chat_memory_test/
 models/**/*.safetensors
 models/**/*.bin
 

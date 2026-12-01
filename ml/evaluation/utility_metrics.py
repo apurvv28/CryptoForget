@@ -45,7 +45,9 @@ def evaluate_model_loss_and_ppl(
         else:
             # Single PyTorch model
             with torch.no_grad():
-                out = model(input_ids=input_ids, attention_mask=attention_mask, labels=input_ids)
+                ids = input_ids.to(model.device)
+                mask = attention_mask.to(model.device)
+                out = model(input_ids=ids, attention_mask=mask, labels=ids.masked_fill(mask == 0, -100))
                 loss = out.loss.item()
 
         total_loss += loss

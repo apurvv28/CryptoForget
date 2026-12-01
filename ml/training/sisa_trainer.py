@@ -44,7 +44,8 @@ class TextDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         item = {key: val[idx] for key, val in self.encodings.items()}
         # For CausalLM, labels are identical to input_ids
-        item["labels"] = item["input_ids"].clone()
+        # Padding positions are excluded from the loss
+        item["labels"] = item["input_ids"].masked_fill(item["attention_mask"] == 0, -100)
         return item
 
 
@@ -76,7 +77,11 @@ class SISATrainer:
         epochs_per_slice: int = 1,
         max_seq_length: int = 128,
         seed: int = 42,
+        device: str = "cpu",
+        optimizer_cls: type[torch.optim.Optimizer] = torch.optim.AdamW,
     ):
+        self.device = device
+        self.optimizer_cls = optimizer_cls
         self.model_path = Path(model_path)
         self.checkpoint_dir = Path(checkpoint_dir)
         self.num_shards = num_shards
@@ -98,7 +103,7 @@ class SISATrainer:
         """Loads a fresh instance of the pinned base pretrained model."""
         torch.manual_seed(self.seed)
         model = AutoModelForCausalLM.from_pretrained(str(self.model_path))
-        model.to("cpu")
+        model.float().to(self.device)
         model.train()
         return model
 
@@ -126,12 +131,15 @@ class SISATrainer:
                 check_resources()
 
                 optimizer.zero_grad()
+                batch = {k: v.to(self.device) for k, v in batch.items()}
                 outputs = model(
                     input_ids=batch["input_ids"],
                     attention_mask=batch["attention_mask"],
                     labels=batch["labels"],
                 )
                 loss = outputs.loss
+                if not torch.isfinite(loss):
+                    raise RuntimeError("Training diverged (non-finite loss). Lower the learning rate.")
                 loss.backward()
                 optimizer.step()
 
@@ -159,7 +167,7 @@ class SISATrainer:
         for shard_id in range(self.num_shards):
             print(f" -> Training Shard {shard_id}/{self.num_shards - 1}...")
             model = self._load_base_model()
-            optimizer = torch.optim.AdamW(model.parameters(), lr=self.learning_rate)
+            optimizer = self.optimizer_cls(model.parameters(), lr=self.learning_rate)
             slices_trained[shard_id] = []
 
             for slice_id in range(self.num_slices):
@@ -242,7 +250,7 @@ class SISATrainer:
         for shard_id, earliest_slice in affected_map.items():
             print(f" -> Shard {shard_id}: Earliest affected slice = {earliest_slice}. Retraining slices [{earliest_slice}..{self.num_slices - 1}]")
             model = self._load_base_model()
-            optimizer = torch.optim.AdamW(model.parameters(), lr=self.learning_rate)
+            optimizer = self.optimizer_cls(model.parameters(), lr=self.learning_rate)
 
             # Load checkpoint immediately before earliest affected slice
             if earliest_slice > 0:

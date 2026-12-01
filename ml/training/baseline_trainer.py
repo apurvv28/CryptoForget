@@ -81,7 +81,11 @@ class BaselineTrainer:
         epochs: int = 1,
         max_seq_length: int = 128,
         seed: int = 42,
+        device: str = "cpu",
+        optimizer_cls: type[torch.optim.Optimizer] = torch.optim.AdamW,
     ):
+        self.device = device
+        self.optimizer_cls = optimizer_cls
         self.model_path = Path(model_path)
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -97,7 +101,7 @@ class BaselineTrainer:
     def _load_base_model(self) -> AutoModelForCausalLM:
         torch.manual_seed(self.seed)
         model = AutoModelForCausalLM.from_pretrained(str(self.model_path))
-        model.to("cpu")
+        model.float().to(self.device)
         model.train()
         return model
 
@@ -114,7 +118,7 @@ class BaselineTrainer:
         """
         start_time = time.perf_counter()
         model = self._load_base_model()
-        optimizer = torch.optim.AdamW(model.parameters(), lr=self.learning_rate)
+        optimizer = self.optimizer_cls(model.parameters(), lr=self.learning_rate)
 
         texts = [r.text for r in records]
         dataset = TextDataset(texts, self.tokenizer, max_length=self.max_seq_length)
@@ -133,12 +137,15 @@ class BaselineTrainer:
             for batch in loader:
                 check_resources()
                 optimizer.zero_grad()
+                batch = {k: v.to(self.device) for k, v in batch.items()}
                 outputs = model(
                     input_ids=batch["input_ids"],
                     attention_mask=batch["attention_mask"],
                     labels=batch["labels"],
                 )
                 loss = outputs.loss
+                if not torch.isfinite(loss):
+                    raise RuntimeError("Training diverged (non-finite loss). Lower the learning rate.")
                 loss.backward()
                 optimizer.step()
 

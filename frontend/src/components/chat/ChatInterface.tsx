@@ -13,7 +13,6 @@ import {
   User as UserIcon,
   Trash2,
   RefreshCw,
-  Layers,
   Fingerprint,
   SlidersHorizontal,
   X,
@@ -21,7 +20,7 @@ import {
   Database,
   CheckCircle2,
 } from "lucide-react";
-import DeletionProgressModal from "../deletion/DeletionProgressModal";
+import MemoryControls from "../memory/MemoryControls";
 
 interface Message {
   id?: string;
@@ -99,7 +98,7 @@ interface ChatInterfaceProps {
   onOpenCertificate?: (certificateId: string) => void;
 }
 
-export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps = {}) {
+export default function ChatInterface(_props: ChatInterfaceProps = {}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -111,10 +110,7 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
   const [dataInventory, setDataInventory] = useState<DataInventory | null>(null);
   const [isUpdatingConsent, setIsUpdatingConsent] = useState(false);
 
-  // Deletion & Machine Unlearning state
-  const [isDeletionModalOpen, setIsDeletionModalOpen] = useState(false);
-  const [activeDeletionId, setActiveDeletionId] = useState<string | null>(null);
-  const [isInitiatingDeletion, setIsInitiatingDeletion] = useState(false);
+  const [isForgetOpen, setIsForgetOpen] = useState(false);
 
   const { textareaRef, adjustHeight } = useAutoResizeTextarea({
     minHeight: 48,
@@ -215,32 +211,6 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
     }
   };
 
-  const handleRequestDeletion = async () => {
-    setIsInitiatingDeletion(true);
-    try {
-      const res = await fetch("/api/v1/deletion-requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope: "all_user_data",
-          auto_orchestrate: true,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setActiveDeletionId(data.deletion_request_id);
-        await fetchPrivacyData();
-      } else {
-        const err = await res.json();
-        alert(`Error: ${err.detail || "Failed to submit deletion request"}`);
-      }
-    } catch (err: any) {
-      alert(`Network error: ${err.message}`);
-    } finally {
-      setIsInitiatingDeletion(false);
-    }
-  };
-
   const handleSend = async () => {
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
@@ -257,20 +227,20 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
     setIsLoading(true);
 
     try {
-      const res = await fetch("/api/v1/chat", {
+      const res = await fetch("/api/v1/memory/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: trimmed, max_new_tokens: 60 }),
+        body: JSON.stringify({ message: trimmed }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`);
       }
 
-      const data = await res.json();
       const botMsg: Message = {
         role: "assistant",
-        content: data.response || "No response generated.",
+        content: data.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, botMsg]);
@@ -278,7 +248,7 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
     } catch (err: any) {
       const errorMsg: Message = {
         role: "assistant",
-        content: `Connection error: ${err.message}. Ensure backend is running at http://localhost:8000.`,
+        content: err.message,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -292,14 +262,6 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
       e.preventDefault();
       handleSend();
     }
-  };
-
-  const setPrompt = (text: string) => {
-    setInput(text);
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-    }
-    setTimeout(adjustHeight, 50);
   };
 
   const isConsentOn = consentStatus?.training_consent ?? false;
@@ -321,12 +283,13 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
           </div>
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-white">CryptoForget</h2>
-            <p className="text-xs text-neutral-400">DistilGPT2-82M • SISA Unlearning Active</p>
+            <p className="text-xs text-neutral-400">Chat memory with date-based unlearning</p>
           </div>
         </div>
 
         {/* Privacy & Consent Quick Indicator / Modal trigger */}
         <div className="flex items-center gap-3">
+          <MemoryControls isForgetOpen={isForgetOpen} onForgetOpenChange={setIsForgetOpen} />
           <button
             onClick={() => setIsPrivacyModalOpen(true)}
             className={cn(
@@ -407,7 +370,7 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
                 <div className="w-8 h-8 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center">
                   <RefreshCw className="w-4 h-4 animate-spin text-neutral-300" />
                 </div>
-                <span>DistilGPT2 generating response...</span>
+                <span>Model is answering...</span>
               </div>
             )}
             <div ref={chatEndRef} />
@@ -426,7 +389,7 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
               adjustHeight();
             }}
             onKeyDown={handleKeyDown}
-            placeholder={isListening ? "Listening to your voice..." : "Type your message or request deletion..."}
+            placeholder={isListening ? "Listening to your voice..." : "Tell me something about you, or ask about it"}
             className={cn(
               "w-full px-4 pt-3.5 pb-2 resize-none border-none",
               "bg-transparent text-white text-sm",
@@ -484,38 +447,6 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
           </div>
         </div>
 
-        {/* Quick Action Pills */}
-        <div className="flex items-center justify-center flex-wrap gap-2 mt-4">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPrompt("Explain how SISA machine unlearning protects my privacy.")}
-            className="rounded-full text-xs border-neutral-800 bg-black/40 text-neutral-300 hover:text-white hover:bg-neutral-800"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 mr-1 text-emerald-400" />
-            <span>How SISA Unlearning Works</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPrompt("What is a verifiable cryptographic deletion certificate?")}
-            className="rounded-full text-xs border-neutral-800 bg-black/40 text-neutral-300 hover:text-white hover:bg-neutral-800"
-          >
-            <Fingerprint className="w-3.5 h-3.5 mr-1 text-blue-400" />
-            <span>Verifiable Certificates</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPrompt("Show me the current SISA sharding and slice configuration.")}
-            className="rounded-full text-xs border-neutral-800 bg-black/40 text-neutral-300 hover:text-white hover:bg-neutral-800"
-          >
-            <Layers className="w-3.5 h-3.5 mr-1 text-purple-400" />
-            <span>Shards & Slices</span>
-          </Button>
-        </div>
       </footer>
 
       {/* Privacy & Consent Settings Modal (Phase 2) */}
@@ -672,12 +603,12 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
                 size="sm"
                 onClick={() => {
                   setIsPrivacyModalOpen(false);
-                  setIsDeletionModalOpen(true);
+                  setIsForgetOpen(true);
                 }}
                 className="text-xs border-rose-900/80 bg-rose-950/40 text-rose-300 hover:bg-rose-900 hover:text-white flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Request Data Deletion & SISA Retraining</span>
+                <span>Forget my data</span>
               </Button>
 
               <Button
@@ -693,16 +624,6 @@ export default function ChatInterface({ onOpenCertificate }: ChatInterfaceProps 
         </div>
       )}
 
-      {/* Deletion & SISA Selective Unlearning Progress Modal */}
-      <DeletionProgressModal
-        isOpen={isDeletionModalOpen}
-        onClose={() => setIsDeletionModalOpen(false)}
-        activeDeletionId={activeDeletionId}
-        onRequestDeletion={handleRequestDeletion}
-        isInitiating={isInitiatingDeletion}
-        onRefreshDataInventory={fetchPrivacyData}
-        onOpenCertificate={onOpenCertificate}
-      />
     </div>
   );
 }

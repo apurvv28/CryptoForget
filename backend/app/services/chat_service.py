@@ -15,7 +15,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from app.config import settings
 from app.models.conversation import Conversation, Message
 from app.schemas.chat import ChatRequest, ChatResponse
-from ml.inference.engine import inference_engine
 
 
 class ChatService:
@@ -28,6 +27,8 @@ class ChatService:
         user_id: int | None = None,
     ) -> ChatResponse:
         """Processes a chat request using active registry deployment and persists messages to SQLite."""
+        from ml.inference.engine import inference_engine
+
         reply_text, model_ver, p_tokens, g_tokens, ms = inference_engine.generate(
             prompt=request.prompt,
             max_new_tokens=request.max_new_tokens,
