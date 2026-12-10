@@ -130,6 +130,11 @@ This single command executes:
 8. Generates `data/results/REPRODUCIBILITY_VERIFICATION.md`
 
 ### Running the Interactive Web Application
+
+pip install -r backend\requirements.txt  # only needed if dependencies aren't installed
+set PYTHONPATH=backend;.
+uvicorn app.main:app --port 8000 --host 127.0.0.1 --reload
+
 ```bash
 # Terminal 1: Launch Backend API (FastAPI)
 $env:PYTHONPATH="backend;."
@@ -198,3 +203,4 @@ Revamp CryptoForget/
   year={2026}
 }
 ```
+

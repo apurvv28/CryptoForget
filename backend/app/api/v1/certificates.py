@@ -10,6 +10,12 @@ from app.services.certificate_service import certificate_service
 router = APIRouter()
 
 
+@router.get("", response_model=list[CertificateResponse])
+async def list_certificates(db: AsyncSession = Depends(get_db)) -> list[CertificateResponse]:
+    """Lists the owner's issued certificates, newest first."""
+    return await certificate_service.list_certificates(db=db)
+
+
 @router.post("/issue/{deletion_request_id}", response_model=CertificateResponse)
 async def issue_certificate(
     deletion_request_id: str,

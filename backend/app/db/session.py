@@ -1,5 +1,6 @@
 """Database session and engine configuration."""
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 from app.config import settings
@@ -13,6 +14,14 @@ engine = create_async_engine(
     echo=settings.DATABASE_ECHO,
     connect_args=connect_args,
 )
+
+if settings.DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine.sync_engine, "connect")
+    def _secure_delete(connection, _record):
+        # Overwrite deleted rows instead of leaving them in free pages
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA secure_delete=ON")
+        cursor.close()
 
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 async_session_factory = async_session

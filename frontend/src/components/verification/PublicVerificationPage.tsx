@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  Fingerprint,
   Key,
   Layers,
   Loader2,
@@ -52,7 +51,7 @@ export default function PublicVerificationPage({
     async function fetchVerification() {
       setIsLoading(true);
       try {
-        const res = await fetch(`/verify/${certificateId}`);
+        const res = await fetch(`/api/v1/verify/${certificateId}`);
         if (res.ok) {
           const resJson = await res.json();
           setData(resJson);
@@ -90,242 +89,143 @@ export default function PublicVerificationPage({
   const isValid = data?.verification_status === "VALID_COMPLETED";
 
   return (
-    <div
-      className="min-h-screen w-full bg-black text-white bg-cover bg-center flex flex-col justify-between p-4 md:p-8"
-      style={{
-        backgroundImage:
-          "url('https://cdn.21st.dev/assets/mirror/c3/c333918af688a4a8a3d004652e6c0ee219457a9d84d380eeb31f513d4b59a09f.png')",
-        backgroundAttachment: "fixed",
-      }}
-    >
-      <div className="max-w-4xl w-full mx-auto space-y-6">
-        {/* Navigation Bar */}
+    <div className="min-h-screen w-full px-4 py-6 sm:px-8 sm:py-10">
+      <div className="mx-auto w-full max-w-4xl space-y-5">
+        {/* Navigation */}
         <div className="flex items-center justify-between">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onBack || (() => window.location.assign("/"))}
-            className="border-neutral-700 bg-black/60 text-neutral-300 hover:text-white hover:bg-neutral-800 flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Return to Chat</span>
+          <Button variant="outline" size="sm" onClick={onBack || (() => window.location.assign("/"))}>
+            <ArrowLeft className="h-4 w-4" />
+            Back to chat
           </Button>
-
-          <div className="flex items-center gap-2 text-xs text-neutral-400 font-mono">
-            <Lock className="w-3.5 h-3.5 text-emerald-400" />
-            <span>RFC 8785 • Ed25519 • Merkle Log</span>
+          <div className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex">
+            <Lock className="h-3.5 w-3.5 text-emerald-500" />
+            RFC 8785 · Ed25519 · Merkle log
           </div>
         </div>
 
-        {/* Verification Card */}
-        <div className="bg-neutral-900/90 border border-neutral-700/80 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-md">
-          {/* Card Header */}
-          <div className="px-6 py-5 border-b border-neutral-800 flex items-center justify-between bg-neutral-950/70">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_12px_40px_-16px_rgba(15,23,42,0.15)]">
+          {/* Header */}
+          <div className="flex flex-col gap-4 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-neutral-800 flex items-center justify-center border border-neutral-700 text-emerald-400">
-                <Fingerprint className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold text-white tracking-wide">
-                  Public Deletion Certificate Verifier
-                </h1>
-                <p className="text-xs text-neutral-400 font-mono">
-                  Certificate ID: {certificateId}
-                </p>
+              <img src="/logo-mark.png" alt="CryptoForget" className="h-11 w-11 object-contain mix-blend-multiply" />
+              <div className="min-w-0">
+                <h1 className="text-lg font-semibold text-slate-900">Deletion certificate</h1>
+                <p className="truncate font-mono text-xs text-slate-400">{certificateId}</p>
               </div>
             </div>
-
-            {/* Quick Actions */}
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={copyToClipboard}
-                disabled={!data}
-                className="border-neutral-700 bg-neutral-800 text-neutral-300 hover:text-white text-xs flex items-center gap-1.5"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>{copied ? "Copied!" : "Copy JSON"}</span>
+              <Button variant="outline" size="sm" onClick={copyToClipboard} disabled={!data}>
+                <Copy className="h-3.5 w-3.5" />
+                {copied ? "Copied" : "Copy JSON"}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={downloadJson}
-                disabled={!data}
-                className="border-neutral-700 bg-neutral-800 text-neutral-300 hover:text-white text-xs flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download</span>
+              <Button variant="outline" size="sm" onClick={downloadJson} disabled={!data}>
+                <Download className="h-3.5 w-3.5" />
+                Download
               </Button>
             </div>
           </div>
 
-          {/* Card Body */}
-          <div className="p-6 space-y-6">
+          <div className="space-y-6 p-6">
             {isLoading ? (
-              <div className="py-16 flex flex-col items-center justify-center text-center space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                <p className="text-sm text-neutral-400 font-mono">
-                  Retrieving Signed Evidence & Merkle Proof...
-                </p>
+              <div className="flex flex-col items-center justify-center space-y-3 py-16 text-center">
+                <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+                <p className="text-sm text-slate-500">Checking the signature and Merkle proof…</p>
               </div>
             ) : !data ? (
-              <div className="py-12 text-center space-y-2 text-rose-400">
-                <AlertTriangle className="w-8 h-8 mx-auto" />
-                <p className="text-base font-semibold">Certificate Not Found</p>
-                <p className="text-xs text-neutral-400">
-                  No certificate matching {certificateId} was found in the public transparency registry.
+              <div className="space-y-2 py-14 text-center">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <p className="text-base font-semibold text-slate-900">Certificate not found</p>
+                <p className="text-sm text-slate-500">
+                  No certificate matching {certificateId} is in the public transparency registry.
                 </p>
               </div>
             ) : (
               <>
-                {/* Result Status Banner */}
+                {/* Result */}
                 <div
-                  className={cn("p-4 rounded-xl border flex items-center justify-between", {
-                    "bg-emerald-950/60 border-emerald-800 text-emerald-300": isValid,
-                    "bg-rose-950/60 border-rose-800 text-rose-300": !isValid,
-                  })}
+                  className={cn(
+                    "flex items-start gap-3 rounded-2xl border p-4",
+                    isValid ? "border-emerald-200 bg-emerald-50/60" : "border-rose-200 bg-rose-50/60"
+                  )}
                 >
-                  <div className="flex items-center gap-3">
-                    {isValid ? (
-                      <ShieldCheck className="w-7 h-7 text-emerald-400 shrink-0" />
-                    ) : (
-                      <ShieldAlert className="w-7 h-7 text-rose-400 shrink-0" />
-                    )}
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm tracking-wide">VERIFICATION RESULT:</span>
-                        <span className="px-2 py-0.5 rounded text-xs font-mono font-extrabold uppercase bg-black/40 border">
-                          {data.verification_status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-neutral-300 mt-1">
-                        {data.trust_notice}
-                      </p>
+                  {isValid ? (
+                    <ShieldCheck className="h-6 w-6 shrink-0 text-emerald-600" />
+                  ) : (
+                    <ShieldAlert className="h-6 w-6 shrink-0 text-rose-600" />
+                  )}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={cn("text-sm font-semibold", isValid ? "text-emerald-800" : "text-rose-800")}>
+                        {isValid ? "Verified" : "Not verified"}
+                      </span>
+                      <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] text-slate-600 ring-1 ring-slate-200">
+                        {data.verification_status}
+                      </span>
                     </div>
+                    <p className="mt-1 text-sm text-slate-600">{data.trust_notice}</p>
                   </div>
                 </div>
 
-                {/* Cryptographic Badges Grid */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[10px] text-neutral-400 font-mono uppercase block">
-                      Ed25519 Signature
-                    </span>
-                    <span
-                      className={cn("text-sm font-bold flex items-center gap-1 mt-1", {
-                        "text-emerald-400": data.signature_valid,
-                        "text-rose-400": !data.signature_valid,
-                      })}
-                    >
-                      {data.signature_valid ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                      {data.signature_valid ? "Authentic" : "Invalid"}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block truncate">
-                      Key: {data.signing_key_id}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[10px] text-neutral-400 font-mono uppercase block">
-                      Merkle Tree Inclusion
-                    </span>
-                    <span
-                      className={cn("text-sm font-bold flex items-center gap-1 mt-1", {
-                        "text-emerald-400": data.merkle_inclusion_valid,
-                        "text-rose-400": !data.merkle_inclusion_valid,
-                      })}
-                    >
-                      {data.merkle_inclusion_valid ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                      {data.merkle_inclusion_valid ? "Proven (RFC 6962)" : "Unverified"}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block">
-                      Leaf #{data.merkle_leaf_index}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[10px] text-neutral-400 font-mono uppercase block">
-                      Zero PII Audit
-                    </span>
-                    <span className="text-sm font-bold text-emerald-400 flex items-center gap-1 mt-1">
-                      <CheckCircle2 className="w-4 h-4" />
-                      100% Protected
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block">
-                      Strict zero PII leak
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[10px] text-neutral-400 font-mono uppercase block">
-                      Policy Version
-                    </span>
-                    <span className="text-sm font-bold text-purple-400 mt-1 block">
-                      Version {data.policy_version}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block">
-                      Formal Schema
-                    </span>
+                {/* Checks */}
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <Stat
+                    label="Ed25519 signature"
+                    ok={data.signature_valid}
+                    value={data.signature_valid ? "Authentic" : "Invalid"}
+                    sub={`Key ${data.signing_key_id}`}
+                  />
+                  <Stat
+                    label="Merkle inclusion"
+                    ok={data.merkle_inclusion_valid}
+                    value={data.merkle_inclusion_valid ? "Proven" : "Unverified"}
+                    sub={`Leaf #${data.merkle_leaf_index}`}
+                  />
+                  <Stat label="Personal data" ok value="None exposed" sub="Zero PII in record" />
+                  <div className="rounded-2xl border border-slate-200 p-3.5">
+                    <p className="text-xs text-slate-500">Policy</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">Version {data.policy_version}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">Formal schema</p>
                   </div>
                 </div>
 
-                {/* Evidence Manifest Digest & Merkle Root */}
-                <div className="space-y-3 font-mono text-xs">
-                  <div className="p-3.5 rounded-xl bg-neutral-950/80 border border-neutral-800/90 space-y-1">
-                    <div className="flex items-center justify-between text-neutral-400 text-[11px]">
-                      <span>EVIDENCE MANIFEST DIGEST (SHA-256):</span>
-                      <span className="text-neutral-500">RFC 8785 Canonical JCS</span>
-                    </div>
-                    <p className="text-amber-300 font-bold break-all select-all">
-                      {data.evidence_manifest_digest}
+                {/* Hashes */}
+                <div className="space-y-3">
+                  <Hash label="Evidence manifest digest (SHA-256)" hint="RFC 8785 canonical JSON" value={data.evidence_manifest_digest} />
+                  <Hash label="Transparency log root hash" hint="Append-only tree root" value={data.merkle_root_hash} />
+                </div>
+
+                {/* Operations & checks */}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                    <p className="flex items-center gap-1.5 text-sm font-medium text-slate-900">
+                      <Layers className="h-4 w-4 text-slate-400" /> Certified operations
                     </p>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-neutral-950/80 border border-neutral-800/90 space-y-1">
-                    <div className="flex items-center justify-between text-neutral-400 text-[11px]">
-                      <span>TRANSPARENCY LOG ROOT HASH:</span>
-                      <span className="text-neutral-500">Append-Only Tree Root</span>
-                    </div>
-                    <p className="text-blue-300 font-bold break-all select-all">
-                      {data.merkle_root_hash}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Operations & Policy Checks */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Verified Operations */}
-                  <div className="p-4 rounded-xl bg-neutral-950/50 border border-neutral-800 space-y-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Certified Operations</span>
-                    </span>
-                    <ul className="space-y-1.5 text-xs text-neutral-300">
+                    <ul className="space-y-2">
                       {data.operations.map((op, idx) => (
-                        <li key={idx} className="flex items-center gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span className="font-mono text-[11px]">{op}</span>
+                        <li key={idx} className="flex items-center gap-2 text-sm text-slate-600">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                          <span className="font-mono text-xs">{op}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
-
-                  {/* Policy Verification Checklist */}
-                  <div className="p-4 rounded-xl bg-neutral-950/50 border border-neutral-800 space-y-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5" />
-                      <span>Policy Check Results</span>
-                    </span>
-                    <div className="space-y-1.5 text-xs">
-                      {Object.entries(data.policy_checks).map(([key, val], idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between p-1.5 rounded bg-neutral-900/60 font-mono text-[11px]"
-                        >
-                          <span className="text-neutral-300">{key}:</span>
-                          <span className={val ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>
-                            {val ? "PASSED" : "FAILED"}
+                  <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                    <p className="flex items-center gap-1.5 text-sm font-medium text-slate-900">
+                      <Key className="h-4 w-4 text-slate-400" /> Policy checks
+                    </p>
+                    <div className="divide-y divide-slate-100">
+                      {Object.entries(data.policy_checks).map(([key, val]) => (
+                        <div key={key} className="flex items-center justify-between py-1.5 text-xs">
+                          <span className="font-mono text-slate-600">{key}</span>
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 font-medium",
+                              val ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                            )}
+                          >
+                            {val ? "Passed" : "Failed"}
                           </span>
                         </div>
                       ))}
@@ -333,15 +233,45 @@ export default function PublicVerificationPage({
                   </div>
                 </div>
 
-                {/* User-Facing Boundary Notice (Doc 01 §1 & Doc 05 §14) */}
-                <div className="p-3.5 rounded-xl border border-neutral-800 bg-neutral-950/40 text-[11px] text-neutral-400 leading-relaxed font-sans">
-                  <strong className="text-neutral-200">Legal & Verification Boundary:</strong> A valid digital signature and Merkle inclusion proof confirm that this certificate was authentically signed by the CryptoForget platform's verification authority and that the certified source redactions and SISA retraining operations passed specified policy checks. Per Doc 01 §1, this is cryptographically authentic evidence of execution under policy—not a mathematical guarantee of zero residual information in neural network weights.
-                </div>
+                <p className="rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
+                  <strong className="text-slate-700">What this proves:</strong> a valid signature and Merkle inclusion
+                  proof confirm that CryptoForget's verification authority signed this certificate, and that the
+                  certified data removal and SISA retraining passed the stated policy checks. It is evidence that the
+                  process ran under policy, not a mathematical guarantee that no residual information remains in
+                  model weights.
+                </p>
               </>
             )}
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Stat({ label, ok, value, sub }: { label: string; ok: boolean; value: string; sub: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 p-3.5">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={cn("mt-1 flex items-center gap-1 text-sm font-semibold", ok ? "text-emerald-600" : "text-rose-600")}>
+        {ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+        {value}
+      </p>
+      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400" title={sub}>
+        {sub}
+      </p>
+    </div>
+  );
+}
+
+function Hash({ label, hint, value }: { label: string; hint: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 p-4">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-slate-700">{label}</span>
+        <span className="hidden text-slate-400 sm:inline">{hint}</span>
+      </div>
+      <p className="mt-1.5 select-all break-all font-mono text-xs text-slate-500">{value}</p>
     </div>
   );
 }

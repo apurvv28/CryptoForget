@@ -86,3 +86,7 @@ htmlcov/
 
 # Hugging Face cache
 .cache/
+
+# Local runtime data (private keys, db)
+backend/data/keys/*private*
+backend/data/cryptoforget.db

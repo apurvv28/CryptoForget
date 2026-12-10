@@ -10,9 +10,14 @@ import math
 import os
 import random
 import threading
+from contextlib import contextmanager
 from typing import Any, Callable
 
 import torch
+
+# Newer transformers fetch GPU kernels from the Hub and run them; they fail on Windows (no triton)
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 NUM_MEMORY_LAYERS = int(os.environ.get("MEMORY_LAYERS", "6"))
@@ -90,6 +95,7 @@ class LayerMemory:
         self._params = dict(self.model.named_parameters())
         for name, param in self._params.items():
             param.requires_grad_(name in self.names)
+        self._first_memory_layer = layers - NUM_MEMORY_LAYERS
         self._pretrained = self.state()
 
     def state(self) -> dict[str, torch.Tensor]:
@@ -100,6 +106,40 @@ class LayerMemory:
         """Loads memory-layer weights; None restores the pretrained (empty) memory."""
         for name, tensor in (state or self._pretrained).items():
             self._params[name].copy_(tensor)
+
+    @torch.no_grad()
+    def _frozen_outputs(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        What the frozen lower layers feed into the memory layers, computed once per text.
+        Right padding plus causal attention makes this identical to a full forward pass.
+        """
+        enc = self.tokenizer(texts, padding=True, padding_side="right", truncation=True,
+                             max_length=64, return_tensors="pt").to(self.device)
+        captured: list[torch.Tensor] = []
+
+        def capture(_module, args, kwargs):
+            captured.append((args[0] if args else kwargs["hidden_states"]).detach())
+
+        handle = self.model.model.layers[self._first_memory_layer].register_forward_pre_hook(
+            capture, with_kwargs=True)
+        try:
+            for i in range(0, len(texts), 32):
+                self.model.model(input_ids=enc["input_ids"][i:i + 32],
+                                 attention_mask=enc["attention_mask"][i:i + 32], use_cache=False)
+        finally:
+            handle.remove()
+        labels = enc["input_ids"].masked_fill(enc["attention_mask"] == 0, -100)
+        return torch.cat(captured), enc["attention_mask"], labels
+
+    @contextmanager
+    def _memory_layers_only(self):
+        """Temporarily skips the frozen layers, so inputs_embeds enters the first memory layer."""
+        every = self.model.model.layers
+        self.model.model.layers = every[self._first_memory_layer:]
+        try:
+            yield
+        finally:
+            self.model.model.layers = every
 
     def train(
         self,
@@ -115,26 +155,29 @@ class LayerMemory:
         rng = random.Random(SEED)
         self.load(base_state)
         texts = training_texts(facts, self.tokenizer.eos_token)
+        hidden, mask, labels = self._frozen_outputs(texts)
+        order = list(range(len(texts)))
         optimizer = torch.optim.AdamW([self._params[n] for n in self.names], lr=LEARNING_RATE)
         try:
             for epoch in range(1, MAX_EPOCHS + 1):
                 self.model.train()
-                rng.shuffle(texts)
+                rng.shuffle(order)
                 total = 0.0
-                for i in range(0, len(texts), BATCH_SIZE):
-                    if should_abort():
-                        return None
-                    batch = self.tokenizer(texts[i:i + BATCH_SIZE], padding=True, padding_side="right",
-                                           truncation=True, max_length=64,
-                                           return_tensors="pt").to(self.device)
-                    labels = batch["input_ids"].masked_fill(batch["attention_mask"] == 0, -100)
-                    loss = self.model(**batch, labels=labels, use_cache=False).loss
-                    if not torch.isfinite(loss):
-                        raise RuntimeError("Training diverged (non-finite loss).")
-                    optimizer.zero_grad()
-                    loss.backward()
-                    optimizer.step()
-                    total += loss.item() * len(texts[i:i + BATCH_SIZE])
+                with self._memory_layers_only():
+                    for i in range(0, len(order), BATCH_SIZE):
+                        if should_abort():
+                            return None
+                        batch = order[i:i + BATCH_SIZE]
+                        width = int(mask[batch].sum(1).max())  # trim padding the batch does not need
+                        loss = self.model(inputs_embeds=hidden[batch, :width],
+                                          attention_mask=mask[batch, :width],
+                                          labels=labels[batch, :width], use_cache=False).loss
+                        if not torch.isfinite(loss):
+                            raise RuntimeError("Training diverged (non-finite loss).")
+                        optimizer.zero_grad()
+                        loss.backward()
+                        optimizer.step()
+                        total += loss.item() * len(batch)
                 self.model.eval()
                 if epoch >= MIN_EPOCHS and epoch % 2 == 0 and total / len(texts) < 0.15:
                     if all(self.recalls(f) for f in facts):
@@ -152,6 +195,23 @@ class LayerMemory:
             if fact["value"].lower() not in text.lower() or confidence < 0.8:
                 return False
         return True
+
+    @torch.no_grad()
+    def converse(self, messages: list[dict[str, str]], max_new_tokens: int = 256) -> str:
+        """Chat-style reply using whatever weights are loaded."""
+        kept = list(messages)
+        while True:
+            text = self.tokenizer.apply_chat_template(kept, tokenize=False, add_generation_prompt=True)
+            ids = self.tokenizer(text, return_tensors="pt", add_special_tokens=False)["input_ids"]
+            if ids.shape[1] <= 1536 or len(kept) <= 2:
+                break
+            del kept[1]  # drop the oldest turn, keep the system prompt
+        ids = ids[:, -1536:].to(self.device)
+        out = self.model.generate(
+            input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=max_new_tokens,
+            do_sample=True, temperature=0.7, top_p=0.9, repetition_penalty=1.1, use_cache=True,
+            pad_token_id=self.tokenizer.pad_token_id)
+        return self.tokenizer.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
 
     @torch.no_grad()
     def answer(self, question: str, max_new_tokens: int = 24) -> tuple[str, float]:

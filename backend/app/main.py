@@ -24,6 +24,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Ensure SQLite tables exist on startup
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    from app.services.conversation_service import conversation_service
+    conversation_service.watch()  # finish forget requests interrupted by a restart
     yield
     await engine.dispose()
 

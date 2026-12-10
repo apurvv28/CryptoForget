@@ -1,0 +1,10 @@
+{
+  "keys": [
+    {
+      "key_id": "key_2026_01",
+      "algorithm": "Ed25519",
+      "public_key_b64": "sj0M8SEqB3KBBF3EiY4dx3dWwV9IH958bRdJAmnJUTE=",
+      "status": "active"
+    }
+  ]
+}

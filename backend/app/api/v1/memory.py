@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.services.consent_service import consent_service
+from app.services.conversation_service import conversation_service
 from app.services.memory_service import memory_service
 
 router = APIRouter()
@@ -53,6 +54,19 @@ async def chat(body: MessageIn, db: AsyncSession = Depends(get_db)):
     return await run_in_threadpool(memory_service.chat, body.message, consent.training_consent)
 
 
+@router.get("/deletions/{request_id}")
+async def deletion_status(request_id: str, db: AsyncSession = Depends(get_db)):
+    """Progress of a forget request, and its certificate once verified."""
+    status = await conversation_service.deletion_status(request_id, db)
+    if status is None:
+        raise HTTPException(status_code=404, detail="Unknown deletion request")
+    return status
+
+
 @router.post("/forget")
-def forget(body: ForgetIn):
-    return _call(memory_service.forget, body.from_date, body.to_date)
+async def forget(body: ForgetIn, db: AsyncSession = Depends(get_db)):
+    """Permanently deletes chats and learned memory for a date range."""
+    try:
+        return await conversation_service.forget_range(body.from_date, body.to_date, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

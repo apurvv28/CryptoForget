@@ -28,6 +28,13 @@ class CertificateResponse(BaseModel):
     is_revoked: bool = False
     operations: list[str] = Field(default_factory=list)
     checks: dict[str, Any] = Field(default_factory=dict)
+    # What was deleted, read from the signed evidence (absent on older certificates)
+    deletion_label: str | None = None
+    deleted_from: str | None = None
+    deleted_to: str | None = None
+    messages_deleted: int | None = None
+    facts_deleted: int | None = None
+    models_verified: int | None = None
     policy_notice: str
 
     model_config = {"from_attributes": True}
@@ -53,6 +60,9 @@ class PublicVerificationResponse(BaseModel):
     merkle_leaf_index: int
     operations: list[str] = Field(default_factory=list)
     policy_checks: dict[str, bool] = Field(default_factory=dict)
+    evidence: dict[str, Any] = Field(default_factory=dict)
+    signed_payload: str = ""
+    signature: str = ""
     trust_notice: str
 
 

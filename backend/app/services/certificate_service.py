@@ -108,6 +108,11 @@ class CertificateService:
                 "tombstones_active": bool(store_checks.get("tombstones_active", True)),
             },
         }
+        # Per-model hashes and verification results, covered by the signature
+        if "models_verified" in store_checks:
+            signed_document["store_checks"]["models_verified"] = bool(store_checks["models_verified"])
+        if "evidence" in store_checks:
+            signed_document["evidence"] = store_checks["evidence"]
         canonical_doc_bytes = canonicalize(signed_document)
 
         # 3. Sign with Ed25519
@@ -152,6 +157,11 @@ class CertificateService:
         if not cert:
             return None
         return self._to_response(cert)
+
+    async def list_certificates(self, db: AsyncSession) -> list[CertificateResponse]:
+        """Lists every issued certificate, newest first."""
+        stmt = select(Certificate).order_by(Certificate.issued_at.desc())
+        return [self._to_response(c) for c in (await db.execute(stmt)).scalars().all()]
 
     async def get_certificate_by_deletion_request(self, deletion_request_id: str, db: AsyncSession) -> CertificateResponse | None:
         """Retrieves certificate associated with a deletion request."""
@@ -214,7 +224,9 @@ class CertificateService:
 
         # 1. Verify Ed25519 signature over canonical payload
         payload_bytes = cert.canonical_payload_json.encode("utf-8")
-        sig_valid = key_manager.verify(payload_bytes, cert.signature)
+        keys = key_manager.get_verification_keys_doc()["keys"]
+        public_key = next((k["public_key_b64"] for k in keys if k["key_id"] == cert.signing_key_id), None)
+        sig_valid = public_key is not None and key_manager.verify(payload_bytes, cert.signature, public_key)
 
         # 2. Verify Merkle Log inclusion proof
         try:
@@ -229,6 +241,10 @@ class CertificateService:
                 proof_hex=proof,
                 expected_root_hex=current_root,
             )
+            # The logged leaf must be about this certificate and this evidence
+            signed_digest = json.loads(cert.canonical_payload_json)["evidence_manifest_digest"]
+            merkle_valid = (merkle_valid and leaf.certificate_id == cert.id
+                            and leaf.evidence_manifest_digest == signed_digest)
         except Exception:
             merkle_valid = False
 
@@ -263,6 +279,9 @@ class CertificateService:
             merkle_leaf_index=cert.merkle_leaf_index,
             operations=operations,
             policy_checks=policy_checks,
+            evidence=parsed_doc.get("evidence", {}),
+            signed_payload=cert.canonical_payload_json,
+            signature=cert.signature,
             trust_notice=notice,
         )
 
@@ -293,9 +312,11 @@ class CertificateService:
             doc = json.loads(cert.canonical_payload_json)
             checks = doc.get("store_checks", {})
             operations = doc.get("operations", [])
+            evidence = doc.get("evidence") or {}
         except Exception:
-            checks = {}
-            operations = []
+            checks, operations, evidence = {}, [], {}
+        span = evidence.get("date_range") or {}
+        models = evidence.get("models")
 
         return CertificateResponse(
             certificate_id=cert.id,
@@ -314,6 +335,12 @@ class CertificateService:
             is_revoked=cert.is_revoked,
             operations=operations,
             checks=checks,
+            deletion_label=evidence.get("label"),
+            deleted_from=span.get("from"),
+            deleted_to=span.get("to"),
+            messages_deleted=evidence.get("messages_deleted"),
+            facts_deleted=evidence.get("facts_deleted"),
+            models_verified=sum(1 for m in models if m.get("passed")) if isinstance(models, list) else None,
             policy_notice=(
                 "The platform reports that the deletion workflow completed under policy version 1.0, "
                 "and the signed evidence manifest passed the published verification checks."

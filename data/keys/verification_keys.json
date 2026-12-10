@@ -4,6 +4,12 @@
       "key_id": "key_2026_01",
       "algorithm": "Ed25519",
       "public_key_b64": "LgFW0GlK7Mz1YTELqUVsat6gKT6RuMUJm6iicwWHbBY=",
+      "status": "retired"
+    },
+    {
+      "key_id": "key_2026_01_889a2ebf",
+      "algorithm": "Ed25519",
+      "public_key_b64": "6OZCl8kvfFyAyMGA6kmd9IE7HdES/ft37tqwwFfz/+E=",
       "status": "active"
     }
   ]

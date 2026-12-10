@@ -76,9 +76,16 @@ class KeyManager:
             except Exception:
                 registry = {"keys": []}
 
-        # Check if active key already recorded
-        existing_ids = {k["key_id"] for k in registry.get("keys", [])}
-        if self.active_key_id not in existing_ids:
+        # A key pair regenerated under an already published ID gets its own ID, so the
+        # published key always matches the one that signs
+        published = {k["key_id"]: k["public_key_b64"] for k in registry.get("keys", [])}
+        public = self.get_public_key_b64()
+        if published.get(self.active_key_id, public) != public:
+            for entry in registry["keys"]:
+                if entry["key_id"] == self.active_key_id:
+                    entry["status"] = "retired"
+            self.active_key_id = f"{self.active_key_id}_{digest_sha256(public)[:8]}"
+        if self.active_key_id not in published:
             registry["keys"].append(
                 {
                     "key_id": self.active_key_id,

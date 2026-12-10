@@ -4,10 +4,12 @@ Summary of the work on branch `chat-memory-unlearning`. The original project des
 
 ## 1. What the app does now
 
-- The chat picks up simple facts you type and trains them into the model. No fact list is shown.
-- Nothing is learned unless **Training Consent** is on (it is off by default).
-- **Forget my data** deletes what was learned on a single date or a date range, then retrains.
-- The app uses `HuggingFaceTB/SmolLM2-360M` only.
+- Normal multi-turn chat with a sidebar of saved chats, using SmolLM2-360M-Instruct or Qwen2.5-0.5B-Instruct (selectable).
+- Simple personal facts you type are trained into the model automatically, only if **Training Consent** is on.
+- **Settings > Forget my data** permanently deletes the chats from a date or date range and everything learned from them.
+- Facts are split over 4 memory shards by subject and attribute. Each shard has one checkpoint per day, and only affected shards are retrained.
+- General chat always runs on the pretrained weights; memory weights are used only to answer questions about stored facts.
+- Deleting also removes later replies in the same chat, redacts the deleted values elsewhere, and vacuums the database.
 
 ## 2. Run it
 
@@ -46,7 +48,7 @@ PYTHONPATH=backend:. .venv/bin/python -m ml.scripts.seed_demo_memory
 ## 3. How unlearning works
 
 - Only the **memory layers** (the top 6 of 32 transformer layers and the final norm) are trained. The rest of the model stays as pretrained.
-- One checkpoint of those layers is saved per day, each built on the previous day's.
+- Each shard saves one checkpoint of those layers per day, built on its previous day's.
 - Forgetting deletes the facts and every checkpoint that ever saw them, then retrains only the later days from the last clean checkpoint.
 - Forgetting the most recent day needs no retraining.
 - Answering uses only weights that never saw deleted data, so chat keeps working during retraining.
@@ -73,6 +75,8 @@ Changes to existing code:
 - The old deletion button in the privacy popup now opens "Forget my data".
 
 ## 5. Test results
+
+The results below were measured on the earlier single-shard, base-model version.
 
 All results use synthetic data and one random seed.
 
@@ -112,6 +116,10 @@ Qwen training diverged with 8-bit AdamW, so the benchmark uses full AdamW with t
 27 of 28 passed in a copy of the repo, before the chat memory work. That copy had the DistilGPT2 weights added and the deployment pointer file removed. The failing test needs trained checkpoints that are not in the repo. The tests were not rerun afterwards.
 
 ## 6. Limits
+
+- Free-form personal details that are not recognised as facts stay only in the chat history. Deleting the history removes them, but a copy typed into a chat outside the chosen dates is not detected.
+- Recall in a new chat works only for recognised facts, and questions must mention the detail.
+- Backups, disk-level remnants and screenshots are outside what deletion can reach.
 
 - Only simple phrasing is understood: "My ___ is ___", "Priya's ___ is ___", "I live in ___", "I work at ___" and a few similar forms.
 - Training gets slower as facts accumulate.
