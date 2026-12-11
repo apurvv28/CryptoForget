@@ -131,11 +131,10 @@ This single command executes:
 
 ### Running the Interactive Web Application
 
-pip install -r backend\requirements.txt  # only needed if dependencies aren't installed
-set PYTHONPATH=backend;.
-uvicorn app.main:app --port 8000 --host 127.0.0.1 --reload
-
 ```bash
+# Optional: install backend dependencies if not already installed
+pip install -r backend/requirements.txt
+
 # Terminal 1: Launch Backend API (FastAPI)
 $env:PYTHONPATH="backend;."
 uvicorn app.main:app --port 8000 --host 127.0.0.1 --reload
@@ -145,6 +144,22 @@ cd frontend
 npm run dev -- --port 5173 --host 127.0.0.1
 ```
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser.
+
+---
+
+## 💬 Chat Memory & Date-Based Unlearning (branch `chat-memory-unlearning`)
+
+On top of the SISA research pipeline, the web app now has a working chat that **learns personal facts from conversation and can forget them by date**. Full details, test results and known limits are in [README_CHAT_MEMORY.md](README_CHAT_MEMORY.md).
+
+- **Models:** multi-turn chat with SmolLM2-360M-Instruct or Qwen2.5-0.5B-Instruct (selectable), with a sidebar of saved conversations (new `conversations` API).
+- **Consent-gated learning:** simple facts ("My vault code is …", "I live in …") are trained into the top 6 transformer layers of the model only when **Training Consent** is on.
+- **Sharded daily checkpoints:** facts are split over 4 memory shards by subject/attribute; each shard keeps one checkpoint per day.
+- **Forget my data:** *Settings → Forget my data* deletes chats from a date or date range, removes everything learned from them, and retrains only the later days of the affected shards. Forgetting the latest day needs no retraining.
+- **Refusal behaviour:** the model answers "I don't have that information." for unknown or deleted facts; general chat always runs on the pretrained weights.
+- **Settings UI:** new settings modal with Privacy, Forget-data and Certificates panels; certificates can be verified in-app and on the public verification page.
+- **Benchmark:** `ml/scripts/run_hf_unlearning_eval.py` evaluates SISA unlearning accuracy on SmolLM2-360M and Qwen2.5-0.5B (GPU-capable trainers, padding excluded from loss).
+
+Note: this memory path does not issue Merkle certificates; the certificate/transparency flow above applies to the SISA deletion pipeline. Chat-memory setup (GPU, Python 3.14, Node 22) is described in [README_CHAT_MEMORY.md](README_CHAT_MEMORY.md).
 
 ---
 
@@ -162,19 +177,20 @@ In compliance with Doc 01 (§1) and Doc 08 (§16):
 ```
 Revamp CryptoForget/
 ├── backend/app/                 # FastAPI Backend
-│   ├── api/v1/                  # REST API routes (chat, consent, deletion, certificates, transparency)
+│   ├── api/v1/                  # REST API routes (chat, conversations, memory, consent, deletion, certificates, transparency)
 │   ├── crypto/                  # RFC 8785 JCS, Ed25519 signer, RFC 6962 Merkle log
 │   ├── db/                      # SQLAlchemy models & SQLite session factory
 │   ├── models/                  # Domain entity schemas
 │   ├── services/                # Deletion orchestrator, Certificate service, S3 client
 │   └── worker/                  # Concurrency fencing & Exclusion epoch manager (RC2)
 ├── frontend/src/                # React 19 + TypeScript + Tailwind UI
-│   ├── components/              # Chat, Consent modal, Deletion stepper, Public verifier
+│   ├── components/              # Chat, Settings (privacy, forget data, certificates), Consent modal, Public verifier
 │   └── App.tsx                  # Client routing and layout
 ├── ml/                          # PyTorch SISA Engine & Metrics
 │   ├── data/                    # DatasetBuilder, SISAPartitioner, Exclusion manifests
 │   ├── evaluation/              # Efficiency, Utility, Forgetting (MIA, KL) metrics
 │   ├── inference/               # SISAEnsemble logit distribution aggregator
+│   ├── memory/                  # Chat memory: fact extractor, layer-memory trainer
 │   ├── registry/                # ModelRegistry with atomic rollback
 │   ├── scripts/                 # Grid experiments, baseline benchmarks, results analyzer
 │   └── training/                # SISATrainer, BaselineTrainer, ResourceMonitor
