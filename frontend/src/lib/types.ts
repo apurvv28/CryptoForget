@@ -60,4 +60,5 @@ export interface Certificate {
   messages_deleted: number | null;
   facts_deleted: number | null;
   models_verified: number | null;
+  affected_shards?: number[];
 }

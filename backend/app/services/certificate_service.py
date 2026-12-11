@@ -148,7 +148,7 @@ class CertificateService:
         )
         db.add(cert)
         await db.commit()
-        return self._to_response(cert)
+        return self._to_response(cert, self._parse_shards(del_req.affected_shards_json))
 
     async def get_certificate(self, certificate_id: str, db: AsyncSession) -> CertificateResponse | None:
         """Retrieves certificate for owner/authenticated user."""
@@ -156,12 +156,19 @@ class CertificateService:
         cert = (await db.execute(stmt)).scalar_one_or_none()
         if not cert:
             return None
-        return self._to_response(cert)
+        del_req = await db.get(DeletionRequest, cert.deletion_request_id)
+        return self._to_response(cert, self._parse_shards(del_req.affected_shards_json if del_req else None))
 
     async def list_certificates(self, db: AsyncSession) -> list[CertificateResponse]:
         """Lists every issued certificate, newest first."""
         stmt = select(Certificate).order_by(Certificate.issued_at.desc())
-        return [self._to_response(c) for c in (await db.execute(stmt)).scalars().all()]
+        certs = (await db.execute(stmt)).scalars().all()
+        if not certs:
+            return []
+        req_ids = [c.deletion_request_id for c in certs]
+        reqs = (await db.execute(select(DeletionRequest).where(DeletionRequest.id.in_(req_ids)))).scalars().all()
+        shards_by_req = {r.id: self._parse_shards(r.affected_shards_json) for r in reqs}
+        return [self._to_response(c, shards_by_req.get(c.deletion_request_id, [])) for c in certs]
 
     async def get_certificate_by_deletion_request(self, deletion_request_id: str, db: AsyncSession) -> CertificateResponse | None:
         """Retrieves certificate associated with a deletion request."""
@@ -169,7 +176,8 @@ class CertificateService:
         cert = (await db.execute(stmt)).scalar_one_or_none()
         if not cert:
             return None
-        return self._to_response(cert)
+        del_req = await db.get(DeletionRequest, cert.deletion_request_id)
+        return self._to_response(cert, self._parse_shards(del_req.affected_shards_json if del_req else None))
 
     async def verify_public_certificate(self, certificate_id: str, db: AsyncSession) -> PublicVerificationResponse:
         """
@@ -263,6 +271,9 @@ class CertificateService:
             else "Cryptographic verification failed: invalid signature or broken transparency log proof."
         )
 
+        del_req = await db.get(DeletionRequest, cert.deletion_request_id)
+        affected_shards = self._parse_shards(del_req.affected_shards_json if del_req else None)
+
         return PublicVerificationResponse(
             certificate_id=cert.id,
             request_id=cert.deletion_request_id,
@@ -279,6 +290,7 @@ class CertificateService:
             merkle_leaf_index=cert.merkle_leaf_index,
             operations=operations,
             policy_checks=policy_checks,
+            affected_shards=affected_shards,
             evidence=parsed_doc.get("evidence", {}),
             signed_payload=cert.canonical_payload_json,
             signature=cert.signature,
@@ -305,9 +317,20 @@ class CertificateService:
             evidence_manifest_digest=cert.evidence_manifest_digest,
         )
         await db.commit()
-        return self._to_response(cert)
+        del_req = await db.get(DeletionRequest, cert.deletion_request_id)
+        return self._to_response(cert, self._parse_shards(del_req.affected_shards_json if del_req else None))
 
-    def _to_response(self, cert: Certificate) -> CertificateResponse:
+    @staticmethod
+    def _parse_shards(raw: str | None) -> list[int]:
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+            return [int(x) for x in parsed] if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    def _to_response(self, cert: Certificate, affected_shards: list[int] | None = None) -> CertificateResponse:
         try:
             doc = json.loads(cert.canonical_payload_json)
             checks = doc.get("store_checks", {})
@@ -341,6 +364,7 @@ class CertificateService:
             messages_deleted=evidence.get("messages_deleted"),
             facts_deleted=evidence.get("facts_deleted"),
             models_verified=sum(1 for m in models if m.get("passed")) if isinstance(models, list) else None,
+            affected_shards=affected_shards or [],
             policy_notice=(
                 "The platform reports that the deletion workflow completed under policy version 1.0, "
                 "and the signed evidence manifest passed the published verification checks."

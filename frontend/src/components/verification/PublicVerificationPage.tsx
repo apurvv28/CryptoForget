@@ -31,6 +31,7 @@ interface PublicVerificationData {
   merkle_leaf_index: number;
   operations: string[];
   policy_checks: Record<string, boolean>;
+  affected_shards?: number[];
   trust_notice: string;
 }
 
@@ -190,8 +191,28 @@ export default function PublicVerificationPage({
                   </div>
                 </div>
 
-                {/* Hashes */}
+                {/* Hashes & Shards */}
                 <div className="space-y-3">
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-slate-700">Deleted from SISA shard(s)</span>
+                      <span className="hidden text-slate-400 sm:inline">Affected training partitions</span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {data.affected_shards && data.affected_shards.length > 0 ? (
+                        data.affected_shards.map((shard) => (
+                          <span
+                            key={shard}
+                            className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 font-mono text-xs font-medium text-indigo-700 ring-1 ring-indigo-200/70"
+                          >
+                            Shard {shard}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-slate-500">No shards affected (no learned facts in scope)</span>
+                      )}
+                    </div>
+                  </div>
                   <Hash label="Evidence manifest digest (SHA-256)" hint="RFC 8785 canonical JSON" value={data.evidence_manifest_digest} />
                   <Hash label="Transparency log root hash" hint="Append-only tree root" value={data.merkle_root_hash} />
                 </div>

@@ -126,6 +126,15 @@ function CertificateCard({ cert }: { cert: Certificate }) {
                 {status.label}
               </span>
             </Field>
+            <Field label="Deleted from shard(s)">
+              {cert.affected_shards && cert.affected_shards.length > 0 ? (
+                <span className="font-mono text-xs text-slate-700">
+                  {cert.affected_shards.map((s) => `Shard ${s}`).join(", ")}
+                </span>
+              ) : (
+                <span className="text-slate-400">No shards affected</span>
+              )}
+            </Field>
           </dl>
 
           {stats.length > 0 && (

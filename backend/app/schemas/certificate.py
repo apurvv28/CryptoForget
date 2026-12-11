@@ -35,6 +35,7 @@ class CertificateResponse(BaseModel):
     messages_deleted: int | None = None
     facts_deleted: int | None = None
     models_verified: int | None = None
+    affected_shards: list[int] = Field(default_factory=list)
     policy_notice: str
 
     model_config = {"from_attributes": True}
@@ -60,6 +61,7 @@ class PublicVerificationResponse(BaseModel):
     merkle_leaf_index: int
     operations: list[str] = Field(default_factory=list)
     policy_checks: dict[str, bool] = Field(default_factory=dict)
+    affected_shards: list[int] = Field(default_factory=list)
     evidence: dict[str, Any] = Field(default_factory=dict)
     signed_payload: str = ""
     signature: str = ""

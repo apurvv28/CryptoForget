@@ -156,9 +156,10 @@ class ConversationService:
                     "deletion_request_id": None, "message": f"There is no saved data for {label}."}
         request_id, count, memory = done
         learned = memory["deleted"]
+        affected_shards = [n + 1 for n in memory.get("affected_shards", [])]
         detail = memory["message"] if learned else "No learned memory was affected."
         return {"deleted": count + learned, "messages_deleted": count, "facts_deleted": learned,
-                "deletion_request_id": request_id,
+                "deletion_request_id": request_id, "affected_shards": affected_shards,
                 "message": f"Permanently deleted {count} chat message(s) from {label}. {detail}"}
 
     async def delete_conversation(self, conversation_id: int, db: AsyncSession) -> bool:
@@ -282,8 +283,10 @@ class ConversationService:
             return None
         cert = (await db.execute(select(Certificate).where(
             Certificate.deletion_request_id == request_id))).scalar_one_or_none()
+        affected_shards = json.loads(request.affected_shards_json) if request.affected_shards_json else []
         return {"deletion_request_id": request.id, "status": request.status,
                 "certificate_id": cert.id if cert else None,
+                "affected_shards": affected_shards,
                 "error": request.error_message, "result": memory_service.result(request_id)}
 
     async def _user_messages(self, db: AsyncSession) -> list[Message]:
