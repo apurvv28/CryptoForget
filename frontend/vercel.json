@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "http://13.236.186.204:8000/api/:path*"
+      "destination": "http://13.236.186.204/api/:path*"
     },
     {
       "source": "/.well-known/verification-keys.json",
-      "destination": "http://13.236.186.204:8000/.well-known/verification-keys.json"
+      "destination": "http://13.236.186.204/.well-known/verification-keys.json"
     },
     {
       "source": "/(.*)",
